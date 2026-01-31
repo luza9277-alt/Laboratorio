@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Valle del Mezquital Móvil</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bubblegum+Sans&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --rosa-mexicano: #ff2d95;
+            --indigo-oscuro: #4b0082;
+        }
+
+        body {
+            font-family: 'Bubblegum Sans', cursive;
+            background-color: var(--rosa-mexicano);
+            background-image: radial-gradient(#ff6eb4 1px, transparent 1px);
+            background-size: 15px 15px;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            /* Evita el scroll y zoom molesto en móviles */
+            touch-action: pan-y;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            width: 100%;
+        }
+
+        /* Ajuste de altura dinámica para que quepan en pantallas pequeñas */
+        .card-item {
+            aspect-ratio: 3 / 4;
+            perspective: 1000px;
+        }
+
+        .card-inner {
+            width: 100%;
+            height: 100%;
+            transition: transform 0.5s;
+            transform-style: preserve-3d;
+            position: relative;
+        }
+
+        .card-inner.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .card-front {
+            background: white;
+            border: 3px solid var(--indigo-oscuro);
+        }
+
+        .card-back {
+            background: white;
+            border: 3px solid #ffd700;
+            transform: rotateY(180deg);
+        }
+
+        /* Tamaños de texto adaptables */
+        .emoji-size { font-size: 8vw; }
+        @media (min-width: 500px) { .emoji-size { font-size: 40px; } }
+
+        .title-box {
+            background: white;
+            border: 3px solid var(--indigo-oscuro);
+            border-radius: 20px;
+            padding: 8px 15px;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 0 var(--indigo-oscuro);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <!-- Título Compacto para Móvil -->
+        <div class="title-box text-center">
+            <h1 class="text-pink-600 text-lg sm:text-2xl font-bold uppercase leading-tight">
+                Cultura Valle del Mezquital
+            </h1>
+        </div>
+
+        <!-- Marcador Móvil -->
+        <div class="flex justify-between w-full mb-4 bg-yellow-400 p-2 rounded-2xl border-2 border-white shadow-md">
+            <div class="text-indigo-900 font-bold ml-2">Pares: <span id="matches">0</span>/8</div>
+            <div class="text-indigo-900 font-bold">Intentos: <span id="attempts">0</span></div>
+            <button onclick="resetGame()" class="bg-indigo-700 text-white text-xs px-3 py-1 rounded-full font-bold mr-2">REINICIAR</button>
+        </div>
+
+        <!-- Tablero -->
+        <div id="game-board" class="card-grid">
+            <!-- Inyectado por JS -->
+        </div>
+    </div>
+
+    <!-- Modal Educativo Móvil -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center hidden z-50 p-6">
+        <div class="bg-white rounded-[2.5rem] p-6 w-full max-w-xs text-center border-4 border-pink-500 shadow-xl">
+            <h3 id="modal-title" class="text-2xl text-indigo-800 font-bold mb-2"></h3>
+            <div id="modal-img" class="text-6xl mb-4 bg-pink-50 w-24 h-24 flex items-center justify-center mx-auto rounded-full"></div>
+            <p id="modal-desc" class="text-gray-700 text-md font-sans mb-6"></p>
+            <button onclick="closeModal()" class="w-full bg-pink-500 text-white text-xl font-bold py-3 rounded-full active:scale-95 transition-transform">¡SIGUIENTE!</button>
+        </div>
+    </div>
+
+    <!-- Pantalla de Victoria -->
+    <div id="win-screen" class="fixed inset-0 bg-pink-600 flex flex-col items-center justify-center hidden z-50 text-white p-6">
+        <h2 class="text-4xl font-bold mb-2 text-yellow-300 uppercase">¡N'YUTS'I!</h2>
+        <p class="text-xl mb-8">¡Completaste el reto!</p>
+        <button onclick="resetGame()" class="bg-white text-pink-600 text-2xl font-bold px-8 py-4 rounded-full shadow-xl">VOLVER A JUGAR</button>
+    </div>
+
+    <script>
+        const culturalData = [
+            { id: 1, name: "Barbacoa", icon: "🍖", desc: "Carne de borrego cocida en un hoyo con pencas de maguey." },
+            { id: 2, name: "Mixiotes", icon: "🌶️", desc: "Guisado envuelto en la telita natural de la penca de maguey." },
+            { id: 3, name: "Mole", icon: "🥘", desc: "Salsa deliciosa hecha con muchos chiles y semillas." },
+            { id: 4, name: "Bordados", icon: "🧵", desc: "Arte hecho a mano con hilos de muchos colores." },
+            { id: 5, name: "Cestería", icon: "🧺", desc: "Canastos tejidos para cargar comida o flores." },
+            { id: 6, name: "Huapango", icon: "🎻", desc: "Baile y música tradicional que se baila con zapateado." },
+            { id: 7, name: "Norteña", icon: "🪗", desc: "Música alegre con acordeón que se escucha en el Valle." },
+            { id: 8, name: "Traje Típico", icon: "👗", desc: "Vestido blanco bordado que representa a las mujeres otomíes." }
+        ];
+
+        let flippedCards = [];
+        let matches = 0;
+        let attempts = 0;
+        let canFlip = true;
+
+        function createBoard() {
+            const board = document.getElementById('game-board');
+            board.innerHTML = '';
+            const gameData = [...culturalData, ...culturalData].sort(() => Math.random() - 0.5);
+
+            gameData.forEach((item) => {
+                const card = document.createElement('div');
+                card.className = 'card-item';
+                card.innerHTML = `
+                    <div class="card-inner" data-id="${item.id}" onclick="flipCard(this)">
+                        <div class="card-face card-front">
+                            <span class="text-2xl">🌵</span>
+                        </div>
+                        <div class="card-back card-face">
+                            <span class="emoji-size">${item.icon}</span>
+                            <p class="text-[8px] sm:text-[10px] font-bold text-center mt-1 text-indigo-900 uppercase">${item.name}</p>
+                        </div>
+                    </div>
+                `;
+                board.appendChild(card);
+            });
+        }
+
+        function flipCard(cardInner) {
+            if (!canFlip || cardInner.classList.contains('is-flipped') || flippedCards.includes(cardInner)) return;
+            cardInner.classList.add('is-flipped');
+            flippedCards.push(cardInner);
+            if (flippedCards.length === 2) {
+                canFlip = false;
+                attempts++;
+                document.getElementById('attempts').innerText = attempts;
+                setTimeout(checkMatch, 500);
+            }
+        }
+
+        function checkMatch() {
+            const [c1, c2] = flippedCards;
+            if (c1.dataset.id === c2.dataset.id) {
+                matches++;
+                document.getElementById('matches').innerText = matches;
+                showModal(culturalData.find(i => i.id == c1.dataset.id));
+                flippedCards = [];
+                canFlip = true;
+                if (matches === 8) document.getElementById('win-screen').classList.remove('hidden');
+            } else {
+                setTimeout(() => {
+                    c1.classList.remove('is-flipped');
+                    c2.classList.remove('is-flipped');
+                    flippedCards = [];
+                    canFlip = true;
+                }, 800);
+            }
+        }
+
+        function showModal(item) {
+            document.getElementById('modal-title').innerText = item.name;
+            document.getElementById('modal-img').innerText = item.icon;
+            document.getElementById('modal-desc').innerText = item.desc;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+        }
+
+        function resetGame() {
+            matches = 0; attempts = 0; flippedCards = []; canFlip = true;
+            document.getElementById('matches').innerText = '0';
+            document.getElementById('attempts').innerText = '0';
+            document.getElementById('win-screen').classList.add('hidden');
+            createBoard();
+        }
+
+        window.onload = createBoard;
+    </script>
+</body>
+</html>

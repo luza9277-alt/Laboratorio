@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aventura de Palabras - Maestra Luz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;600;700&display=swap" rel="stylesheet">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'lab-lectura-2';
+
+        window.db = db;
+        window.auth = auth;
+        window.appId = appId;
+        window.isAuthReady = false;
+
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Error de autenticación:", error);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                window.isAuthReady = true;
+            }
+        });
+
+        initAuth();
+    </script>
+    <style>
+        body { 
+            font-family: 'Quicksand', sans-serif; 
+            background-color: #f0f9ff;
+            background-image: url('https://www.transparenttextures.com/patterns/clouds.png');
+        }
+        .card-game { 
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+            cursor: pointer; 
+            border-bottom-width: 8px;
+        }
+        .card-game:hover { transform: scale(1.05); }
+        .card-game:active { transform: scale(0.95); border-bottom-width: 2px; margin-top: 6px; }
+        .floating { animation: floating 3s ease-in-out infinite; }
+        @keyframes floating {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .flash-word { animation: flash 1s ease-in-out; }
+        @keyframes flash {
+            0% { opacity: 0; transform: scale(0.5); }
+            50% { opacity: 1; transform: scale(1.2); }
+            100% { opacity: 0; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+
+    <!-- Pantalla de Bienvenida -->
+    <div id="login-screen" class="fixed inset-0 bg-blue-600 flex items-center justify-center z-[100] px-4">
+        <div class="bg-white p-8 rounded-[40px] shadow-2xl max-w-md w-full text-center border-8 border-yellow-400">
+            <h1 class="text-4xl font-black text-blue-600 mb-4">¡Hola con la Maestra Luz!</h1>
+            <p class="mb-6 text-gray-600 font-bold">Escribe tu nombre para jugar:</p>
+            <input type="text" id="student-name" class="w-full p-4 border-4 border-blue-100 rounded-2xl mb-6 text-center text-2xl outline-none focus:border-yellow-400" placeholder="Nombre del alumno">
+            <button onclick="startApp()" class="w-full bg-yellow-400 hover:bg-yellow-500 text-blue-900 font-black py-5 rounded-2xl text-2xl shadow-[0_8px_0_rgb(202,138,4)]">¡ENTRAR! 🚀</button>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="max-w-4xl mx-auto text-center mb-10">
+        <div class="flex justify-between items-center mb-4">
+            <div id="user-tag" class="hidden flex items-center bg-white border-2 border-blue-400 px-4 py-1 rounded-full shadow-sm">
+                <span id="display-name" class="text-blue-700 font-bold"></span>
+            </div>
+            <!-- El botón de la llave -->
+            <button onclick="openAdminAuth()" class="text-gray-500 hover:text-blue-600 text-xs font-bold bg-white/50 px-3 py-1 rounded-lg">Maestra 🔑</button>
+        </div>
+        <div class="floating inline-block">
+            <h1 class="text-5xl font-black text-blue-600 drop-shadow-sm">LABORATORIO LECTOR</h1>
+            <div class="bg-yellow-400 text-blue-900 font-black px-4 py-1 rounded-xl shadow-md rotate-[-2deg] inline-block mt-2">MAESTRA LUZ</div>
+        </div>
+    </header>
+
+    <!-- Menú Principal -->
+    <main class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6" id="main-menu">
+        <div onclick="showGame('sentences')" class="card-game bg-yellow-100 border-yellow-400 rounded-[35px] p-8 text-center border-b-8">
+            <span class="text-6xl block mb-4">🧩</span>
+            <h2 class="text-3xl font-black text-yellow-800">Formar Oraciones</h2>
+            <p class="text-yellow-600 font-bold mt-2">¡Ordena las palabras perdidas!</p>
+        </div>
+        <div onclick="showGame('speed')" class="card-game bg-green-100 border-green-400 rounded-[35px] p-8 text-center border-b-8">
+            <span class="text-6xl block mb-4">🚀</span>
+            <h2 class="text-3xl font-black text-green-800">Lectura Veloz</h2>
+            <p class="text-green-600 font-bold mt-2">¡Lee antes que la palabra desaparezca!</p>
+        </div>
+        <div onclick="showGame('mission')" class="card-game bg-purple-100 border-purple-400 rounded-[35px] p-8 text-center border-b-8">
+            <span class="text-6xl block mb-4">🔍</span>
+            <h2 class="text-3xl font-black text-purple-800">Misión Secreta</h2>
+            <p class="text-purple-600 font-bold mt-2">¡Completa la oración secreta!</p>
+        </div>
+        <div onclick="showGame('radio')" class="card-game bg-red-100 border-red-400 rounded-[35px] p-8 text-center border-b-8">
+            <span class="text-6xl block mb-4">🎙️</span>
+            <h2 class="text-3xl font-black text-red-800">Estudio de Radio</h2>
+            <p class="text-red-600 font-bold mt-2">¡Práctica tu lectura en voz alta!</p>
+        </div>
+    </main>
+
+    <!-- Contenedor de Juego -->
+    <div id="game-container" class="max-w-4xl mx-auto mt-4 hidden bg-white rounded-[40px] border-8 border-blue-200 p-8 shadow-2xl relative min-h-[500px]">
+        <button onclick="backToMenu()" class="absolute -top-4 -left-4 bg-red-500 text-white px-6 py-2 rounded-full font-black shadow-lg z-10 hover:bg-red-600 transition-colors">SALIR</button>
+        <div id="game-content"></div>
+    </div>
+
+    <!-- Modal de Autenticación para la Maestra -->
+    <div id="admin-auth-modal" class="fixed inset-0 bg-blue-900/80 hidden flex items-center justify-center z-[160] px-4">
+        <div class="bg-white p-8 rounded-[40px] shadow-2xl max-w-sm w-full text-center border-8 border-blue-400">
+            <h3 class="text-2xl font-black text-blue-600 mb-4">Acceso Maestra</h3>
+            <p class="mb-6 text-gray-500 font-bold">Ingresa la clave secreta:</p>
+            <input type="password" id="admin-pass-input" class="w-full p-4 border-4 border-blue-100 rounded-2xl mb-6 text-center text-2xl outline-none focus:border-blue-400" placeholder="Clave">
+            <div class="flex gap-4">
+                <button onclick="closeAdminAuth()" class="flex-1 bg-gray-200 text-gray-600 font-black py-4 rounded-2xl">CANCELAR</button>
+                <button onclick="verifyAdminPass()" class="flex-1 bg-blue-500 text-white font-black py-4 rounded-2xl shadow-[0_4px_0_rgb(37,99,235)]">ENTRAR</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Panel de Resultados (La Maestra) -->
+    <div id="admin-view" class="fixed inset-0 bg-white z-[150] hidden p-8 overflow-y-auto">
+        <div class="max-w-5xl mx-auto">
+            <div class="flex justify-between items-center mb-8 bg-blue-50 p-6 rounded-3xl">
+                <div>
+                    <h2 class="text-4xl font-black text-blue-600">📊 Desempeño Escolar</h2>
+                    <p class="text-blue-400 font-bold">Registro de actividades - 2do Grado</p>
+                </div>
+                <button onclick="closeAdminView()" class="bg-red-100 text-red-600 px-8 py-3 rounded-2xl font-black border-2 border-red-200">CERRAR PANEL</button>
+            </div>
+            <div id="loading-results" class="text-center py-20 hidden">
+                <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent mb-4"></div>
+                <p class="text-blue-500 font-bold">Cargando datos del servidor...</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-separate border-spacing-y-3">
+                    <thead>
+                        <tr class="text-blue-800 uppercase text-sm tracking-widest">
+                            <th class="p-4">Alumno</th>
+                            <th class="p-4">Actividad</th>
+                            <th class="p-4">Resultado / Nota</th>
+                            <th class="p-4">Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Calificación Final -->
+    <div id="feedback-modal" class="fixed inset-0 bg-blue-900/90 flex items-center justify-center hidden z-[200] p-4">
+        <div class="bg-white p-10 rounded-[50px] text-center max-w-sm border-[12px] border-yellow-400 shadow-2xl">
+            <div id="feedback-icon" class="text-8xl mb-4 floating">🏆</div>
+            <h2 id="feedback-title" class="text-3xl font-black text-blue-600 mb-2">¡MUY BIEN!</h2>
+            <div class="bg-blue-50 rounded-3xl py-6 mb-6">
+                <p class="text-gray-400 font-black uppercase text-xs mb-1">Calificación</p>
+                <p id="grade-display" class="text-6xl font-black text-blue-800">10</p>
+            </div>
+            <p id="feedback-text" class="text-gray-600 font-bold mb-8"></p>
+            <button onclick="closeFeedback()" class="w-full bg-green-500 text-white font-black py-5 rounded-2xl text-xl shadow-[0_6px_0_rgb(22,163,74)] active:translate-y-1 active:shadow-none transition-all">¡REGRESAR AL MENÚ!</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { addDoc, collection, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        const state = {
+            studentName: '',
+            currentGame: '',
+            round: 0,
+            mistakes: 0,
+            score: 0,
+            timer: null,
+            data: {
+                sentences: [
+                    "El gato duerme en el sofá.",
+                    "La manzana es muy dulce.",
+                    "Mi mamá me da un beso.",
+                    "El sol brilla en el cielo.",
+                    "Los niños juegan en el parque.",
+                    "Tengo una pelota de colores.",
+                    "La casa tiene flores rojas.",
+                    "Me gusta mucho leer cuentos."
+                ],
+                speedWords: ["Mariposa", "Estrella", "Zapato", "Computadora", "Escuela", "Libreta", "Maestra", "Aventura", "Dragón", "Amistad"],
+                mission: [
+                    { q: "El perro ladra para cuidar la ___.", a: "casa", options: ["casa", "sopa", "nube"] },
+                    { q: "Uso el ___ para protegerme de la lluvia.", a: "paraguas", options: ["lápiz", "paraguas", "queso"] },
+                    { q: "La luna sale de ___.", a: "noche", options: ["día", "noche", "tarde"] },
+                    { q: "Las abejas fabrican la ___.", a: "miel", options: ["leche", "miel", "agua"] },
+                    { q: "El elefante es un animal muy ___.", a: "grande", options: ["pequeño", "grande", "azul"] },
+                    { q: "Los pájaros vuelan por el ___.", a: "cielo", options: ["mar", "suelo", "cielo"] },
+                    { q: "Me lavo las ___ antes de comer.", a: "manos", options: ["orejas", "manos", "patas"] },
+                    { q: "El sol es de color ___.", a: "amarillo", options: ["verde", "amarillo", "morado"] },
+                    { q: "Leo un ___ en la escuela.", a: "libro", options: ["plato", "libro", "zapato"] },
+                    { q: "Los peces nadan en el ___.", a: "agua", options: ["aire", "agua", "fuego"] }
+                ]
+            }
+        };
+
+        window.startApp = () => {
+            const name = document.getElementById('student-name').value.trim();
+            if (name.length < 2) return alert("¡Escribe tu nombre primero!");
+            state.studentName = name;
+            document.getElementById('display-name').innerText = name;
+            document.getElementById('user-tag').classList.remove('hidden');
+            document.getElementById('login-screen').classList.add('hidden');
+        };
+
+        window.showGame = (gameId) => {
+            if (!window.isAuthReady) return alert("Cargando el laboratorio...");
+            state.currentGame = gameId;
+            state.round = 0;
+            state.mistakes = 0;
+            state.score = 0;
+            document.getElementById('main-menu').classList.add('hidden');
+            document.getElementById('game-container').classList.remove('hidden');
+            
+            if (gameId === 'sentences') renderSentences();
+            if (gameId === 'speed') renderSpeed();
+            if (gameId === 'mission') renderMission();
+            if (gameId === 'radio') renderRadio();
+        };
+
+        // --- LÓGICA DE JUEGOS (Igual que antes) ---
+        function renderSentences() {
+            const container = document.getElementById('game-content');
+            const target = state.data.sentences[state.round];
+            const words = target.split(' ');
+            let shuffled;
+            do { shuffled = [...words].sort(() => Math.random() - 0.5); } while (shuffled.join(' ') === target);
+
+            container.innerHTML = `
+                <div class="text-center">
+                    <p class="font-bold text-blue-500 mb-4">Oración ${state.round + 1} de 8</p>
+                    <h3 class="text-2xl font-black mb-8 text-gray-700">¡Ordena la oración!</h3>
+                    <div id="word-pool" class="flex flex-wrap justify-center gap-3 mb-8 p-6 bg-gray-50 rounded-3xl">
+                        ${shuffled.map(w => `<button onclick="moveWord(this)" class="bg-white border-4 border-yellow-400 px-5 py-2 rounded-xl font-bold text-lg shadow-sm">${w}</button>`).join('')}
+                    </div>
+                    <div id="builder" class="min-h-[80px] border-4 border-dashed border-blue-200 rounded-3xl flex flex-wrap justify-center items-center gap-3 p-6 mb-8 bg-blue-50/20"></div>
+                    <button onclick="checkSentence('${target}')" class="bg-green-500 text-white font-black py-4 px-12 rounded-2xl shadow-[0_6px_0_rgb(22,163,74)]">COMPROBAR ✅</button>
+                </div>`;
+        }
+
+        window.moveWord = (btn) => {
+            const builder = document.getElementById('builder');
+            const pool = document.getElementById('word-pool');
+            if (btn.parentElement.id === 'word-pool') builder.appendChild(btn);
+            else pool.appendChild(btn);
+        };
+
+        window.checkSentence = async (correct) => {
+            const res = Array.from(document.getElementById('builder').querySelectorAll('button')).map(b => b.innerText).join(' ');
+            if (res === correct) {
+                state.round++;
+                if (state.round >= 8) {
+                    const grade = Math.max(5, 10 - (state.mistakes * 0.5)).toFixed(1);
+                    await saveResult("Formar Oraciones", grade);
+                    showFeedback("¡MAGNÍFICO!", "¡Eres un experto en oraciones!", "🏆", grade);
+                } else renderSentences();
+            } else {
+                state.mistakes++;
+                document.getElementById('builder').classList.add('shake');
+                setTimeout(() => document.getElementById('builder').classList.remove('shake'), 500);
+            }
+        };
+
+        function renderSpeed() {
+            const container = document.getElementById('game-content');
+            container.innerHTML = `
+                <div class="text-center py-10">
+                    <h3 class="text-2xl font-black mb-6">¿Listo para leer rápido? 🚀</h3>
+                    <p class="mb-10 text-gray-500 font-bold">Aparecerá una palabra, léela y presiona "¡LA LEÍ!"</p>
+                    <div id="word-display" class="h-32 flex items-center justify-center text-5xl font-black text-blue-600 italic"></div>
+                    <div class="mt-10 space-x-4">
+                        <button onclick="nextSpeedWord(true)" class="bg-green-500 text-white font-black py-4 px-10 rounded-2xl shadow-[0_6px_0_rgb(22,163,74)]">¡LA LEÍ! ✅</button>
+                        <button onclick="nextSpeedWord(false)" class="bg-red-400 text-white font-black py-4 px-10 rounded-2xl shadow-[0_6px_0_rgb(185,28,28)]">NO PUDE ❌</button>
+                    </div>
+                </div>`;
+            showFlashWord();
+        }
+
+        function showFlashWord() {
+            const display = document.getElementById('word-display');
+            display.innerHTML = `<span class="flash-word">${state.data.speedWords[state.round]}</span>`;
+        }
+
+        window.nextSpeedWord = async (success) => {
+            if (success) state.score++;
+            state.round++;
+            if (state.round >= state.data.speedWords.length) {
+                const grade = state.score;
+                await saveResult("Lectura Veloz", `${grade}/${state.data.speedWords.length}`);
+                showFeedback("¡VELOZ!", `Leíste ${grade} palabras muy rápido.`, "⚡", grade);
+            } else showFlashWord();
+        };
+
+        function renderMission() {
+            const container = document.getElementById('game-content');
+            const item = state.data.mission[state.round];
+            container.innerHTML = `
+                <div class="text-center">
+                    <p class="font-bold text-purple-500 mb-4">Misión ${state.round + 1} de 10</p>
+                    <h3 class="text-3xl font-black mb-12 text-gray-700">${item.q.replace('___', '<span class="text-purple-600 border-b-4 border-purple-200 px-4">...</span>')}</h3>
+                    <div class="grid grid-cols-1 gap-4 max-w-sm mx-auto">
+                        ${item.options.map(opt => `<button onclick="checkMission('${opt}', '${item.a}')" class="bg-purple-50 hover:bg-purple-100 border-4 border-purple-200 p-5 rounded-3xl font-black text-2xl text-purple-800 transition-colors">${opt}</button>`).join('')}
+                    </div>
+                </div>`;
+        }
+
+        window.checkMission = async (chosen, correct) => {
+            if (chosen === correct) {
+                state.round++;
+                if (state.round >= state.data.mission.length) {
+                    const grade = Math.max(5, 10 - (state.mistakes * 0.5)).toFixed(1);
+                    await saveResult("Misión Secreta", grade);
+                    showFeedback("¡MISIÓN CUMPLIDA!", "¡Completaste el código secreto!", "🕵️", grade);
+                } else renderMission();
+            } else {
+                state.mistakes++;
+                const buttons = document.querySelectorAll('#game-content button');
+                buttons.forEach(b => { if(b.innerText === chosen) b.classList.add('shake', 'bg-red-50'); });
+                setTimeout(() => { buttons.forEach(b => b.classList.remove('shake')); }, 500);
+            }
+        };
+
+        function renderRadio() {
+            const container = document.getElementById('game-content');
+            container.innerHTML = `
+                <div class="text-center">
+                    <div class="flex items-center justify-center space-x-2 mb-6">
+                        <div class="w-4 h-4 bg-red-600 rounded-full animate-pulse"></div>
+                        <span class="font-black text-red-600">EN VIVO</span>
+                    </div>
+                    <h3 class="text-xl font-bold mb-4">Lee este texto frente al micrófono imaginario:</h3>
+                    <div class="bg-gray-100 p-8 rounded-[40px] text-2xl font-bold text-gray-700 leading-relaxed mb-8 border-4 border-white shadow-inner">
+                        "Había una vez un pequeño robot que quería aprender a leer. Todos los días visitaba la biblioteca de la escuela para mirar los libros llenos de colores."
+                    </div>
+                    <button id="radio-btn" onclick="finishRadio()" class="bg-blue-600 text-white font-black py-5 px-12 rounded-2xl shadow-[0_8px_0_rgb(30,64,175)] text-xl">¡TERMINÉ DE LEER! 📻</button>
+                </div>`;
+        }
+
+        window.finishRadio = async () => {
+            await saveResult("Estudio Radio", "Completado ✅");
+            showFeedback("¡LOCUTOR ESTRELLA!", "¡Tu lectura sonó genial!", "📻", "10");
+        };
+
+        // --- MANEJO DE RESULTADOS ---
+        async function saveResult(activity, score) {
+            if (!window.isAuthReady) return;
+            try {
+                await addDoc(collection(window.db, 'artifacts', window.appId, 'public', 'data', 'scores'), {
+                    student: state.studentName,
+                    activity: activity,
+                    score: score,
+                    timestamp: new Date().toISOString()
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        // --- NUEVA LÓGICA DE LA MAESTRA (SIN PROMPT) ---
+        window.openAdminAuth = () => {
+            document.getElementById('admin-auth-modal').classList.remove('hidden');
+            document.getElementById('admin-pass-input').focus();
+        };
+
+        window.closeAdminAuth = () => {
+            document.getElementById('admin-auth-modal').classList.add('hidden');
+            document.getElementById('admin-pass-input').value = '';
+        };
+
+        window.verifyAdminPass = () => {
+            const pass = document.getElementById('admin-pass-input').value;
+            if (pass === "1234") {
+                closeAdminAuth();
+                showAdminDashboard();
+            } else {
+                const modal = document.querySelector('#admin-auth-modal > div');
+                modal.classList.add('shake');
+                setTimeout(() => modal.classList.remove('shake'), 500);
+            }
+        };
+
+        async function showAdminDashboard() {
+            const view = document.getElementById('admin-view');
+            const table = document.getElementById('admin-table-body');
+            const loader = document.getElementById('loading-results');
+            
+            view.classList.remove('hidden');
+            table.innerHTML = '';
+            loader.classList.remove('hidden');
+
+            try {
+                const q = query(collection(window.db, 'artifacts', window.appId, 'public', 'data', 'scores'), orderBy('timestamp', 'desc'));
+                const snap = await getDocs(q);
+                loader.classList.add('hidden');
+                
+                if(snap.empty) {
+                    table.innerHTML = '<tr><td colspan="4" class="text-center p-10 text-gray-400">Aún no hay resultados registrados.</td></tr>';
+                    return;
+                }
+
+                snap.forEach(doc => {
+                    const d = doc.data();
+                    const row = document.createElement('tr');
+                    row.className = "bg-white rounded-2xl shadow-sm overflow-hidden";
+                    row.innerHTML = `
+                        <td class="p-5 font-black text-blue-900 border-l-8 border-blue-400 rounded-l-2xl">${d.student}</td>
+                        <td class="p-5 font-bold text-gray-500">${d.activity}</td>
+                        <td class="p-5">
+                            <span class="bg-yellow-100 text-yellow-700 px-4 py-2 rounded-xl font-black text-lg border border-yellow-200">
+                                ${d.score}
+                            </span>
+                        </td>
+                        <td class="p-5 text-gray-400 text-sm rounded-r-2xl">${new Date(d.timestamp).toLocaleString('es-MX')}</td>
+                    `;
+                    table.appendChild(row);
+                });
+            } catch (err) {
+                loader.classList.add('hidden');
+                table.innerHTML = '<tr><td colspan="4" class="text-center p-10 text-red-500">Error al conectar con la base de datos.</td></tr>';
+            }
+        }
+
+        window.closeAdminView = () => {
+            document.getElementById('admin-view').classList.add('hidden');
+        };
+
+        window.showFeedback = (title, text, icon, grade) => {
+            document.getElementById('feedback-title').innerText = title;
+            document.getElementById('feedback-text').innerText = text;
+            document.getElementById('feedback-icon').innerText = icon;
+            document.getElementById('grade-display').innerText = grade;
+            document.getElementById('feedback-modal').classList.remove('hidden');
+        };
+
+        window.closeFeedback = () => {
+            document.getElementById('feedback-modal').classList.add('hidden');
+            backToMenu();
+        };
+
+        window.backToMenu = () => {
+            document.getElementById('main-menu').classList.remove('hidden');
+            document.getElementById('game-container').classList.add('hidden');
+        };
+    </script>
+</body>
+</html>
